@@ -12,3 +12,15 @@ A one-page website for a land company: its sites to choose from (filtered by dis
 Everything in this page is public. It needs no key: never put one here.
 
 Photos from Wikimedia Commons: Peace Batuma (CC BY-SA 4.0), Emile Maurice (CC BY 4.0), IsimbiP (CC BY-SA 4.0).
+
+## Live map from KromaOS
+
+With `CONFIG.kroma.scope` set, "Pick your plot" shows KromaOS's own map of the chosen site in a frame: the satellite picture, every plot's real shape, the roads, and Interested / Reserve built in. The sample (no scope) draws a simple plan instead.
+
+Without this template, the same map is one line on any page (KromaOS shows it, filled in, under a published site's plots):
+
+```html
+<iframe src="https://kromaos.app/embed/land/<company>/<site>" title="Plots for sale" style="width:100%;height:640px;border:0" loading="lazy"></iframe>
+```
+
+Leave `<site>` out to show every published site with a switcher.

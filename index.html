@@ -267,7 +267,8 @@
         </div>
       </div>
       <div class="facts-row" id="facts"></div>
-      <div class="plan-wrap">
+      <iframe id="embed" title="Plots for sale" hidden loading="lazy" style="width:100%;height:680px;border:0;border-radius:var(--radius);background:var(--wash)"></iframe>
+      <div class="plan-wrap" id="drawn">
         <div class="plan">
           <svg id="plan" role="group" aria-label="Site plan"></svg>
           <div class="legend">
@@ -438,7 +439,16 @@ async function choose(x, scroll) {
   ].filter(Boolean);
   $("facts").innerHTML = "";
   for (const [k, v] of facts) { const f = document.createElement("span"); f.className = "fact"; f.innerHTML = "<b></b> "; f.firstChild.textContent = k; f.append(v); $("facts").append(f); }
-  drawSites(); drawPlan(); drawList();
+  drawSites();
+  // live: KromaOS's own map of the site (satellite, real plot shapes, roads, reserve built in); the sample draws its own plan
+  if (CONFIG.kroma.scope) {
+    $("embed").src = `${CONFIG.kroma.api}/embed/land/${CONFIG.kroma.scope}/${site.id}?theme=light&accent=2c7a3f`;
+    $("embed").hidden = false; $("drawn").hidden = true; $("list").hidden = true;
+    $("plots").querySelector(".filters").hidden = true;
+    if (scroll) $("plots").scrollIntoView({ behavior: "smooth" });
+    return;
+  }
+  drawPlan(); drawList();
   if (free[0]) pick(free[0]); else $("card").innerHTML = '<p class="empty">Every plot here is taken. Choose another site above.</p>';
   if (scroll) $("plots").scrollIntoView({ behavior: "smooth" });
 }
