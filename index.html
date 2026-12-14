@@ -119,9 +119,9 @@ async function load() {
     price.textContent = p.price == null ? "Ask for price" : rwf(p.price);
     state.textContent = p.state;
     const b = document.createElement("button");
-    const open = p.state === "Available" || p.state === "Interested";
-    b.textContent = open ? "I'm interested" : p.state;
-    b.disabled = !open;
+    const free = p.state === "Available" || p.state === "Interested";
+    b.textContent = free ? "I'm interested" : p.state;
+    b.disabled = !free;
     b.onclick = () => open(p);
     card.append(b);
     $("plots").append(card);
