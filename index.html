@@ -106,7 +106,8 @@ async function load() {
   $("site-lead").textContent = `${site.place}. Serviced residential plots on an approved plan. Pick a plot and tell us you are interested: we call you back the same day.`;
   const free = data.plots.filter((p) => p.state === "Available");
   $("f-free").textContent = free.length;
-  $("f-from").textContent = free.length ? rwf(Math.min(...free.map((p) => p.price))) : "-";
+  const prices = free.map((p) => p.price).filter((n) => n != null);
+  $("f-from").textContent = prices.length ? rwf(Math.min(...prices)) : "Ask us";
   $("f-deposit").textContent = site.deposit ? rwf(site.deposit) : "On call";
   $("plots").innerHTML = "";
   for (const p of data.plots) {
