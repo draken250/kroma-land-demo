@@ -1,0 +1,13 @@
+{
+  "site": { "name": "Nyamata Hills", "place": "Bugesera, Eastern Province", "approved": true, "deposit": 500000 },
+  "plots": [
+    { "number": "A-01", "size": 300, "price": 9000000, "state": "Available" },
+    { "number": "A-02", "size": 300, "price": 9000000, "state": "Reserved" },
+    { "number": "A-03", "size": 320, "price": 9600000, "state": "Available" },
+    { "number": "A-04", "size": 300, "price": 9000000, "state": "Sold" },
+    { "number": "B-01", "size": 450, "price": 13500000, "state": "Available" },
+    { "number": "B-02", "size": 450, "price": 13500000, "state": "Available" },
+    { "number": "B-03", "size": 400, "price": 12000000, "state": "Sold" },
+    { "number": "B-04", "size": 600, "price": 17400000, "state": "Available" }
+  ]
+}

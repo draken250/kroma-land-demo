@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nyamata Hills: plots for sale</title>
+<style>
+  :root { --ink: #1c1f1a; --muted: #5f6659; --line: #dfe3d8; --bg: #f7f8f4; --accent: #2f6b3a; --warn: #a36a00; --sold: #8b8f86; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); background: var(--bg); }
+  .wrap { max-width: 960px; margin: 0 auto; padding: 0 20px; }
+  header { padding: 56px 0 32px; }
+  h1 { font-size: clamp(32px, 6vw, 52px); line-height: 1.05; margin: 0 0 12px; letter-spacing: -0.02em; }
+  .lead { color: var(--muted); max-width: 560px; margin: 0; }
+  .facts { display: flex; flex-wrap: wrap; gap: 24px; margin: 28px 0 0; padding: 0; list-style: none; }
+  .facts b { display: block; font-size: 22px; }
+  .facts span { color: var(--muted); font-size: 14px; }
+  h2 { font-size: 20px; margin: 40px 0 12px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
+  .plot { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 4px; }
+  .plot .num { font-weight: 700; font-size: 18px; }
+  .plot .state { font-size: 13px; font-weight: 600; }
+  .Available .state { color: var(--accent); }
+  .Reserved .state { color: var(--warn); }
+  .Sold { opacity: .6; } .Sold .state { color: var(--sold); }
+  button { font: inherit; cursor: pointer; border: 0; border-radius: 8px; padding: 10px 14px; background: var(--accent); color: #fff; font-weight: 600; margin-top: 8px; }
+  button:disabled { background: var(--line); color: var(--muted); cursor: default; }
+  button:focus-visible, input:focus-visible { outline: 3px solid #9cc7a3; outline-offset: 2px; }
+  .steps { padding-left: 20px; color: var(--muted); }
+  dialog { border: 0; border-radius: 14px; padding: 24px; width: min(420px, 92vw); }
+  dialog::backdrop { background: rgb(0 0 0 / .45); }
+  label { display: block; font-size: 14px; font-weight: 600; margin-top: 12px; }
+  input { width: 100%; font: inherit; padding: 10px; border: 1px solid var(--line); border-radius: 8px; margin-top: 4px; }
+  .hp { position: absolute; left: -9999px; }
+  .row { display: flex; gap: 8px; justify-content: flex-end; }
+  .ghost { background: transparent; color: var(--ink); }
+  .msg { margin-top: 12px; font-size: 14px; }
+  footer { color: var(--muted); font-size: 13px; padding: 48px 0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1 id="site-name">Plots for sale</h1>
+    <p class="lead" id="site-lead">Serviced residential plots on an approved plan. Pick a plot and tell us you are interested: we call you back the same day.</p>
+    <ul class="facts">
+      <li><b id="f-free">-</b><span>plots free</span></li>
+      <li><b id="f-from">-</b><span>from</span></li>
+      <li><b id="f-deposit">-</b><span>deposit to reserve</span></li>
+    </ul>
+  </header>
+
+  <h2>The plots</h2>
+  <div class="grid" id="plots" aria-live="polite"></div>
+
+  <h2>How buying works</h2>
+  <ol class="steps">
+    <li>Say you are interested in a plot. Nothing is paid yet.</li>
+    <li>We call you, show you the plot and agree the instalments.</li>
+    <li>A deposit reserves it, then you pay as agreed.</li>
+    <li>Paid in full, the title moves to your name on Irembo.</li>
+  </ol>
+  <footer>Plot list and interest handled by KromaOS.</footer>
+</div>
+
+<dialog id="ask">
+  <form id="ask-form" method="dialog">
+    <h2 style="margin-top:0">Plot <span id="ask-plot"></span></h2>
+    <label>Your name <input name="name" required autocomplete="name"></label>
+    <label>Phone <input name="phone" required type="tel" autocomplete="tel" placeholder="078..."></label>
+    <label>Email (optional) <input name="email" type="email" autocomplete="email"></label>
+    <input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+    <p class="msg" id="ask-msg" role="status"></p>
+    <div class="row">
+      <button type="button" class="ghost" id="ask-cancel">Cancel</button>
+      <button type="submit" id="ask-send">I'm interested</button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+// Everything here is PUBLIC: anyone can read it with View source. It holds no key or secret, only which published
+// KromaOS form receives the interest. Leave scope empty to run as a demo (nothing is sent).
+const KROMA = {
+  api: "https://kromaos.app",
+  scope: "",        // the company's id in KromaOS
+  form: "",         // a published Sales web form
+  fields: { name: "", phone: "", email: "", plot: "" }, // the form's field ids
+};
+
+const rwf = (n) => new Intl.NumberFormat("en-RW", { maximumFractionDigits: 0 }).format(n) + " RWF";
+const $ = (id) => document.getElementById(id);
+let site, chosen;
+
+async function load() {
+  const data = await (await fetch("plots.json")).json(); // later: the KromaOS plots API
+  site = data.site;
+  $("site-name").textContent = `${site.name}: plots for sale`;
+  $("site-lead").textContent = `${site.place}. Serviced residential plots on an approved plan. Pick a plot and tell us you are interested: we call you back the same day.`;
+  const free = data.plots.filter((p) => p.state === "Available");
+  $("f-free").textContent = free.length;
+  $("f-from").textContent = free.length ? rwf(Math.min(...free.map((p) => p.price))) : "-";
+  $("f-deposit").textContent = rwf(site.deposit);
+  $("plots").innerHTML = "";
+  for (const p of data.plots) {
+    const card = document.createElement("div");
+    card.className = `plot ${p.state}`;
+    card.innerHTML = `<span class="num"></span><span></span><span></span><span class="state"></span>`;
+    const [num, size, price, state] = card.children;
+    num.textContent = p.number;
+    size.textContent = `${p.size} m²`;
+    price.textContent = rwf(p.price);
+    state.textContent = p.state;
+    const b = document.createElement("button");
+    b.textContent = p.state === "Available" ? "I'm interested" : p.state;
+    b.disabled = p.state !== "Available";
+    b.onclick = () => open(p);
+    card.append(b);
+    $("plots").append(card);
+  }
+}
+
+function open(p) {
+  chosen = p;
+  $("ask-plot").textContent = `${p.number}, ${p.size} m², ${rwf(p.price)}`;
+  $("ask-msg").textContent = "";
+  $("ask-send").disabled = false;
+  $("ask").showModal();
+}
+
+$("ask-cancel").onclick = () => $("ask").close();
+$("ask-form").onsubmit = async (e) => {
+  e.preventDefault();
+  const f = new FormData(e.target);
+  $("ask-send").disabled = true;
+  try {
+    if (KROMA.scope && KROMA.form) {
+      const answers = {
+        [KROMA.fields.name]: f.get("name"),
+        [KROMA.fields.phone]: f.get("phone"),
+        [KROMA.fields.email]: f.get("email"),
+        [KROMA.fields.plot]: `${site.name}, plot ${chosen.number}`,
+      };
+      const r = await fetch(`${KROMA.api}/api/v1/public/forms/${KROMA.scope}/${KROMA.form}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ answers, website: f.get("website"), origin: { landingPage: location.href, referrer: document.referrer } }),
+      });
+      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).message || "Could not send");
+    }
+    $("ask-msg").textContent = KROMA.scope ? "Thank you, we will call you today." : "Demo: nothing was sent (no KromaOS form set).";
+    setTimeout(() => $("ask").close(), 1800);
+  } catch (err) {
+    $("ask-msg").textContent = err.message;
+    $("ask-send").disabled = false;
+  }
+};
+
+load();
+</script>
+</body>
+</html>
