@@ -88,7 +88,23 @@
   .plan .plot.dim { opacity: .25; }
   .plan .plot:hover.Available, .plan .plot:focus.Available, .plan .plot:hover.Interested { fill: #c4e5cc; }
   .plan .plot.on { fill: var(--accent) !important; }
-  .plan text { font: 600 10px Manrope, sans-serif; fill: var(--ink); pointer-events: none; }
+  .plan text { font-family: Manrope, sans-serif; font-weight: 700; fill: var(--ink); pointer-events: none; }
+  .sites-bar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .sites-bar input { width: 220px; margin: 0; border-radius: 999px; padding: 9px 16px; }
+  .site-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; }
+  .site-card { text-align: left; font: inherit; color: inherit; background: #fff; border: 1px solid var(--line); border-radius: var(--radius); padding: 22px; cursor: pointer; display: flex; flex-direction: column; gap: 6px; transition: border-color .15s, box-shadow .15s; }
+  .site-card:hover { border-color: var(--ink); }
+  .site-card[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  .site-card .where { color: var(--faint); font-size: 13px; font-weight: 600; }
+  .site-card b { font-size: 21px; letter-spacing: -0.01em; }
+  .site-card .zone { font-size: 13px; color: var(--soft); }
+  .site-card .nums { display: flex; gap: 18px; margin-top: 10px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 14px; }
+  .site-card .nums strong { display: block; font-size: 17px; }
+  .site-card .nums span { color: var(--faint); font-size: 12px; }
+  .facts-row { display: flex; flex-wrap: wrap; gap: 8px; margin: -12px 0 22px; }
+  .fact { font-size: 13px; background: var(--wash); border-radius: 999px; padding: 6px 12px; color: var(--soft); }
+  .fact b { color: var(--ink); font-weight: 600; }
+  .sample { font-size: 12px; font-weight: 700; color: var(--amber); background: var(--amber-soft); border-radius: 999px; padding: 4px 10px; }
   .plan .plot.on + text { fill: #fff; }
   .legend { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 14px; font-size: 13px; color: var(--soft); }
   .legend i { display: inline-block; width: 12px; height: 12px; border-radius: 4px; margin-right: 6px; vertical-align: -1px; }
@@ -176,6 +192,7 @@
     </a>
     <nav class="pill-nav" aria-label="Sections">
       <a class="on" href="#">Home</a>
+      <a href="#sites">Sites</a>
       <a href="#plots">Plots</a>
       <a href="#place">The site</a>
       <a href="#buying">How to buy</a>
@@ -220,10 +237,25 @@
       <p class="big" data-text="about">We buy good land close to town, plan it with the district, build the roads and bring water and power, then sell each plot with its own title. You see every step and every payment.</p>
     </div>
 
+    <section id="sites">
+      <div class="head">
+        <div>
+          <h2>Choose a site</h2>
+          <p>Every site has an approved plan and its own UPI. Pick one to see its free plots.</p>
+        </div>
+        <div class="sites-bar">
+          <span class="sample" id="sample" hidden>Sample sites</span>
+          <div class="filters" role="group" aria-label="District" id="districts"></div>
+          <input type="search" id="site-search" placeholder="Search a place" aria-label="Search a place">
+        </div>
+      </div>
+      <div class="site-grid" id="site-grid"></div>
+    </section>
+
     <section id="plots">
       <div class="head">
         <div>
-          <h2>Pick your plot</h2>
+          <h2 id="plots-title">Pick your plot</h2>
           <p id="site-line">Tap a plot on the plan to see its size and price.</p>
         </div>
         <div class="filters" role="group" aria-label="Show">
@@ -231,6 +263,7 @@
           <button type="button" data-filter="all" aria-pressed="false">All plots</button>
         </div>
       </div>
+      <div class="facts-row" id="facts"></div>
       <div class="plan-wrap">
         <div class="plan">
           <svg id="plan" role="group" aria-label="Site plan"></svg>
@@ -304,7 +337,7 @@
 <script>
 // ============================================================================================
 // START HERE. This page is a template: change the words below, put your own photos in img/,
-// and set kroma.scope and kroma.site to show your real plots from KromaOS.
+// and set kroma.scope to show your real sites and plots from KromaOS.
 // Everything in this file is PUBLIC (anyone can View source): never put a key or password here.
 // ============================================================================================
 const CONFIG = {
@@ -316,7 +349,7 @@ const CONFIG = {
   kroma: {
     api: "https://kromaos.app",
     scope: "", // your company's id in KromaOS
-    site: "",  // a site with "Show on your website" switched on
+    site: "",  // optional: show only this site (else every site with "Show on your website" on)
   },
 };
 
@@ -324,40 +357,95 @@ const rwf = (n) => new Intl.NumberFormat("en-RW", { maximumFractionDigits: 0 }).
 const short = (n) => n >= 1e6 ? `${+(n / 1e6).toFixed(1)}M RWF` : rwf(n);
 const $ = (id) => document.getElementById(id);
 const FREE = new Set(["Available", "Interested"]);
-let site, plots = [], chosen = null, filter = "free";
+let sites = [], site, plots = [], chosen = null, filter = "free", district = "All", query = "";
 
-for (const el of document.querySelectorAll("[data-text]")) if (CONFIG[el.dataset.text]) el.textContent = CONFIG[el.dataset.text];
-for (const el of document.querySelectorAll('[data-href="call"]')) el.href = `tel:${CONFIG.phone}`;
-for (const el of document.querySelectorAll('[data-href="whatsapp"]')) el.href = `https://wa.me/${CONFIG.whatsapp}`;
+const where = (x) => [x.cell, x.sector, x.district].filter(Boolean).join(", ");
+const freeOf = (x) => (x.plots || []).filter((p) => FREE.has(p.state));
 
 async function load() {
   const k = CONFIG.kroma;
-  if (k.scope && k.site) {
+  if (k.scope) {
     const base = `${k.api}/api/v1/public/land/${k.scope}`;
-    const [s, p] = await Promise.all([fetch(`${base}/sites`).then((r) => r.json()), fetch(`${base}/sites/${k.site}/plots`).then((r) => r.json())]);
-    const meta = s.data.sites.find((x) => x.id === k.site) || {};
-    site = { ...p.data.site, place: [meta.sector, meta.district].filter(Boolean).join(", "), boundary: meta.outline };
-    plots = p.data.plots.map((x) => ({ id: x.id, number: x.number, size: x.sizeSqm, price: x.price, state: x.state, outline: x.outline }));
+    const all = (await fetch(`${base}/sites`).then((r) => r.json())).data.sites;
+    sites = all.filter((x) => !k.site || x.id === k.site).map((x) => ({ ...x, boundary: x.outline, plotCount: x.plots, plots: null }));
   } else {
-    const d = await (await fetch("plots.json")).json(); // demo plots
-    site = d.site; plots = d.plots;
+    const d = await (await fetch("sites.json")).json(); // sample sites
+    sites = d.sites;
+    $("sample").hidden = !d.sample;
   }
-  const free = plots.filter((p) => FREE.has(p.state));
+  drawSites();
+  if (sites.length) await choose(sites[0], false);
+}
+
+async function plotsOf(x) {
+  if (x.plots) return x.plots;
+  const k = CONFIG.kroma;
+  const p = (await fetch(`${k.api}/api/v1/public/land/${k.scope}/sites/${x.id}/plots`).then((r) => r.json())).data;
+  Object.assign(x, { reserve: p.site.reserve, deposit: p.site.deposit, approved: p.site.approved });
+  return (x.plots = p.plots.map((q) => ({ id: q.id, number: q.number, size: q.sizeSqm, price: q.price, state: q.state, outline: q.outline })));
+}
+
+function drawSites() {
+  const districts = ["All", ...new Set(sites.map((x) => x.district).filter(Boolean))];
+  $("districts").innerHTML = "";
+  for (const d of districts) {
+    const b = document.createElement("button");
+    b.type = "button"; b.textContent = d; b.setAttribute("aria-pressed", d === district);
+    b.onclick = () => { district = d; drawSites(); };
+    $("districts").append(b);
+  }
+  const q = query.toLowerCase();
+  const shown = sites.filter((x) => (district === "All" || x.district === district) && (!q || `${x.name} ${where(x)}`.toLowerCase().includes(q)));
+  $("site-grid").innerHTML = shown.length ? "" : '<p class="empty">No site there yet. Call us, new sites open often.</p>';
+  for (const x of shown) {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "site-card"; b.setAttribute("aria-pressed", site?.id === x.id);
+    b.innerHTML = '<span class="where"></span><b></b><span class="zone"></span><div class="nums"><div><strong class="n1"></strong><span>free plots</span></div><div><strong class="n2"></strong><span>from</span></div></div>';
+    b.querySelector(".where").textContent = where(x);
+    b.querySelector("b").textContent = x.name;
+    b.querySelector(".zone").textContent = x.zoneName ? `${x.zone ? `${x.zone}, ` : ""}${x.zoneName}` : x.landUse || "";
+    const free = x.plots ? freeOf(x) : null;
+    const prices = (free || []).map((p) => p.price).filter((n) => n != null);
+    b.querySelector(".n1").textContent = free ? `${free.length} of ${x.plots.length}` : x.available != null ? `${x.available} of ${x.plotCount ?? "?"}` : "-";
+    b.querySelector(".n2").textContent = prices.length ? short(Math.min(...prices)) : "Ask us";
+    b.onclick = () => choose(x, true);
+    $("site-grid").append(b);
+  }
+}
+
+async function choose(x, scroll) {
+  site = x; chosen = null;
+  plots = await plotsOf(x);
+  const free = freeOf(x);
   const prices = free.map((p) => p.price).filter((n) => n != null);
   const sizes = plots.map((p) => p.size).filter(Boolean);
   $("f-free").textContent = `${free.length} of ${plots.length}`;
   $("f-from").textContent = prices.length ? short(Math.min(...prices)) : "Ask us";
   $("f-size").textContent = sizes.length ? `${Math.min(...sizes)} to ${Math.max(...sizes)} m²` : "-";
   $("f-deposit").textContent = site.deposit ? short(site.deposit) : "On a call";
-  $("site-line").textContent = `${site.name}${site.place ? `, ${site.place}` : ""}. Tap a plot on the plan to see its size and price.`;
-  drawPlan(); drawList();
+  $("plots-title").textContent = `Pick your plot in ${site.name}`;
+  $("site-line").textContent = `${where(site)}. Tap a plot on the plan to see its size and price.`;
+  const facts = [
+    ...(site.parcels || []).map((p) => ["UPI", p.upi]),
+    site.zoneName && ["Zone", `${site.zone ? `${site.zone}, ` : ""}${site.zoneName}`],
+    site.zoneRule && ["Rule", site.zoneRule],
+    site.phase && ["Master plan", site.phase],
+    site.wetlandSqm != null && ["Wetland", site.wetlandSqm ? `${site.wetlandSqm} m²` : "None"],
+    ["Plan", site.approved ? "Approved" : "Waiting for approval"],
+  ].filter(Boolean);
+  $("facts").innerHTML = "";
+  for (const [k, v] of facts) { const f = document.createElement("span"); f.className = "fact"; f.innerHTML = "<b></b> "; f.firstChild.textContent = k; f.append(v); $("facts").append(f); }
+  $("card").innerHTML = '<p class="empty">Pick a plot on the plan or in the list below.</p>';
+  drawSites(); drawPlan(); drawList();
+  if (scroll) $("plots").scrollIntoView({ behavior: "smooth" });
 }
 
 // the plan: every outline projected onto a flat drawing (metres east and south of the site's corner)
 function drawPlan() {
   const svg = $("plan");
   const rings = [site.boundary, ...plots.map((p) => p.outline)].filter(Boolean).map((g) => g.coordinates[0]);
-  if (!rings.length) { svg.closest(".plan").hidden = true; return; }
+  svg.closest(".plan").hidden = !rings.length;
+  if (!rings.length) return;
   const all = rings.flat();
   const lat0 = all.reduce((a, c) => a + c[1], 0) / all.length;
   const kx = 111320 * Math.cos((lat0 * Math.PI) / 180), ky = 111320;
@@ -374,7 +462,8 @@ function drawPlan() {
     const cx = ring.reduce((a, c) => a + c[0], 0) / ring.length, cy = ring.reduce((a, c) => a + c[1], 0) / ring.length;
     const open = FREE.has(p.state);
     html += `<path class="plot ${p.state}" data-id="${p.id}" d="${path(p.outline.coordinates[0])}" ${open ? `tabindex="0" role="button"` : ""} aria-label="Plot ${p.number}, ${p.state}"/>`;
-    html += `<text x="${cx}" y="${cy}" text-anchor="middle" dominant-baseline="central" font-size="${Math.max(2.4, w / 46)}">${p.number}</text>`;
+    const pw = Math.max(...ring.map((c) => c[0])) - Math.min(...ring.map((c) => c[0])), ph = Math.max(...ring.map((c) => c[1])) - Math.min(...ring.map((c) => c[1]));
+    html += `<text x="${cx}" y="${cy}" text-anchor="middle" dominant-baseline="central" style="font-size:${Math.min(pw / 3.6, ph / 2.6).toFixed(2)}px">${p.number}</text>`;
   }
   svg.innerHTML = html;
   for (const el of svg.querySelectorAll(".plot")) {
@@ -447,8 +536,8 @@ $("ask-form").onsubmit = async (e) => {
   const k = CONFIG.kroma;
   $("ask-send").disabled = $("ask-pay").disabled = true;
   try {
-    if (k.scope && k.site) {
-      const r = await fetch(`${k.api}/api/v1/public/land/${k.scope}/sites/${k.site}/plots/${chosen.id}/${reserve ? "reserve" : "interest"}`, {
+    if (k.scope) {
+      const r = await fetch(`${k.api}/api/v1/public/land/${k.scope}/sites/${site.id}/plots/${chosen.id}/${reserve ? "reserve" : "interest"}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name: f.get("name"), phone: f.get("phone"), email: f.get("email") || undefined, website: f.get("website"), origin: { landingPage: location.href, referrer: document.referrer } }),
@@ -457,7 +546,7 @@ $("ask-form").onsubmit = async (e) => {
       if (!r.ok) throw new Error(out.message || "That did not go through. Please call us.");
       if (reserve && out.data?.checkoutUrl) return location.assign(out.data.checkoutUrl); // KromaOS's Mobile Money page
     }
-    $("ask-msg").textContent = k.scope ? "Thank you. We will call you today." : "Demo: nothing was sent. Set kroma.scope and kroma.site to go live.";
+    $("ask-msg").textContent = k.scope ? "Thank you. We will call you today." : "Demo: nothing was sent. Set kroma.scope to go live.";
     setTimeout(() => $("ask").close(), 2200);
   } catch (err) {
     $("ask-msg").textContent = err.message; $("ask-msg").className = "msg bad";
@@ -471,6 +560,7 @@ for (const b of document.querySelectorAll("[data-filter]")) b.onclick = () => {
   paint(); drawList();
 };
 
+$("site-search").oninput = (e) => { query = e.target.value; drawSites(); };
 load().catch(() => { $("site-line").textContent = "The plots could not be loaded. Please call us."; });
 </script>
 </body>
