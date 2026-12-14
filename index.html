@@ -80,12 +80,11 @@
 
 <script>
 // Everything here is PUBLIC: anyone can read it with View source. It holds no key or secret, only which published
-// KromaOS form receives the interest. Leave scope empty to run as a demo (nothing is sent).
+// KromaOS site to show. Leave scope empty to run as a demo (nothing is sent).
 const KROMA = {
   api: "https://kromaos.app",
-  scope: "",        // the company's id in KromaOS
-  form: "",         // a published Sales web form
-  fields: { name: "", phone: "", email: "", plot: "" }, // the form's field ids
+  scope: "",   // the company's id in KromaOS (Company settings)
+  site: "",    // a site with "Show on your website" switched on
 };
 
 const rwf = (n) => new Intl.NumberFormat("en-RW", { maximumFractionDigits: 0 }).format(n) + " RWF";
@@ -93,14 +92,22 @@ const $ = (id) => document.getElementById(id);
 let site, chosen;
 
 async function load() {
-  const data = await (await fetch("plots.json")).json(); // later: the KromaOS plots API
-  site = data.site;
+  let data;
+  if (KROMA.scope && KROMA.site) {
+    const base = `${KROMA.api}/api/v1/public/land/${KROMA.scope}`;
+    const [sites, plots] = await Promise.all([fetch(`${base}/sites`).then((r) => r.json()), fetch(`${base}/sites/${KROMA.site}/plots`).then((r) => r.json())]);
+    const s = sites.data.sites.find((x) => x.id === KROMA.site) || {};
+    data = {
+      site: { name: plots.data.site.name, place: [s.sector, s.district].filter(Boolean).join(", "), approved: plots.data.site.approved },
+      plots: plots.data.plots.map((p) => ({ id: p.id, number: p.number, size: p.sizeSqm, price: p.price, state: p.state })),
+    };
+  } else data = await (await fetch("plots.json")).json(); // demo
   $("site-name").textContent = `${site.name}: plots for sale`;
   $("site-lead").textContent = `${site.place}. Serviced residential plots on an approved plan. Pick a plot and tell us you are interested: we call you back the same day.`;
   const free = data.plots.filter((p) => p.state === "Available");
   $("f-free").textContent = free.length;
   $("f-from").textContent = free.length ? rwf(Math.min(...free.map((p) => p.price))) : "-";
-  $("f-deposit").textContent = rwf(site.deposit);
+  $("f-deposit").textContent = site.deposit ? rwf(site.deposit) : "On call";
   $("plots").innerHTML = "";
   for (const p of data.plots) {
     const card = document.createElement("div");
@@ -109,11 +116,12 @@ async function load() {
     const [num, size, price, state] = card.children;
     num.textContent = p.number;
     size.textContent = `${p.size} m²`;
-    price.textContent = rwf(p.price);
+    price.textContent = p.price == null ? "Ask for price" : rwf(p.price);
     state.textContent = p.state;
     const b = document.createElement("button");
-    b.textContent = p.state === "Available" ? "I'm interested" : p.state;
-    b.disabled = p.state !== "Available";
+    const open = p.state === "Available" || p.state === "Interested";
+    b.textContent = open ? "I'm interested" : p.state;
+    b.disabled = !open;
     b.onclick = () => open(p);
     card.append(b);
     $("plots").append(card);
@@ -122,7 +130,7 @@ async function load() {
 
 function open(p) {
   chosen = p;
-  $("ask-plot").textContent = `${p.number}, ${p.size} m², ${rwf(p.price)}`;
+  $("ask-plot").textContent = `${p.number}, ${p.size} m²${p.price == null ? "" : `, ${rwf(p.price)}`}`;
   $("ask-msg").textContent = "";
   $("ask-send").disabled = false;
   $("ask").showModal();
@@ -134,21 +142,15 @@ $("ask-form").onsubmit = async (e) => {
   const f = new FormData(e.target);
   $("ask-send").disabled = true;
   try {
-    if (KROMA.scope && KROMA.form) {
-      const answers = {
-        [KROMA.fields.name]: f.get("name"),
-        [KROMA.fields.phone]: f.get("phone"),
-        [KROMA.fields.email]: f.get("email"),
-        [KROMA.fields.plot]: `${site.name}, plot ${chosen.number}`,
-      };
-      const r = await fetch(`${KROMA.api}/api/v1/public/forms/${KROMA.scope}/${KROMA.form}`, {
+    if (KROMA.scope && KROMA.site) {
+      const r = await fetch(`${KROMA.api}/api/v1/public/land/${KROMA.scope}/sites/${KROMA.site}/plots/${chosen.id}/interest`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ answers, website: f.get("website"), origin: { landingPage: location.href, referrer: document.referrer } }),
+        body: JSON.stringify({ name: f.get("name"), phone: f.get("phone"), email: f.get("email") || undefined, website: f.get("website"), origin: { landingPage: location.href, referrer: document.referrer } }),
       });
       if (!r.ok) throw new Error((await r.json().catch(() => ({}))).message || "Could not send");
     }
-    $("ask-msg").textContent = KROMA.scope ? "Thank you, we will call you today." : "Demo: nothing was sent (no KromaOS form set).";
+    $("ask-msg").textContent = KROMA.scope ? "Thank you, we will call you today." : "Demo: nothing was sent (no KromaOS site set).";
     setTimeout(() => $("ask").close(), 1800);
   } catch (err) {
     $("ask-msg").textContent = err.message;
